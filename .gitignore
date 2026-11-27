@@ -1,0 +1,26 @@
+# Local records, market caches and generated reports
+/data/
+/backups/
+/logs/
+/reports/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+*.err
+/page_check*.html
+/api_check.json
+/headers_check.txt
+/report_*.txt
+/dsa-*.png
+# Separate downloaded projects and archives
+/stock-analysis/
+/zhysh3-a-share-monitor-main/
+/zhysh3-a-share-monitor.zip

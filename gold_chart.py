@@ -1,0 +1,36 @@
+"""Local SVG gold chart, no external libraries or synthetic volume."""
+HTML = """<div id='gold-chart'><div class='gc-toolbar'><b>伦敦金价格走势</b><div><button data-period='day' aria-pressed='true'>日K</button><button data-period='week' aria-pressed='false'>周K</button><button data-period='line' aria-pressed='false'>收盘走势</button><select aria-label='显示范围' id='gc-range'><option value='60'>近60期</option><option value='120'>近120期</option><option value='320'>全部历史</option></select></div></div><div id='gc-detail'>等待真实日线数据</div><div id='gc-plot'></div><div class='gc-foot'><span style='color:#b88b00'>MA5</span> · <span style='color:#2563eb'>MA20</span> · <span style='color:#a855f7'>MA60</span>　红涨绿跌 · 美元/盎司<span id='gc-time'></span></div></div>"""
+CSS="""<style>.gold-analysis-grid{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:18px;align-items:stretch}#gold-chart{min-width:0;border:1px solid #e0e7f0;border-radius:8px;padding:12px;background:#fff}.gc-toolbar{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}.gc-toolbar button{background:#f1f5f9;color:#475569;margin-right:4px;padding:5px 9px}.gc-toolbar button[aria-pressed=true]{background:#e8efff;color:#2563eb}.gc-toolbar select{padding:4px;border:1px solid #cbd5e1;border-radius:4px}#gc-detail{font-size:12px;min-height:36px;color:#475569;margin:8px 0 0;line-height:1.5}#gc-plot{height:300px;position:relative}#gc-plot svg{width:100%;height:100%;display:block;touch-action:pan-y}.gc-foot{font-size:11px;color:#64748b;line-height:1.6}#gc-time{display:block}@media(max-width:1000px){.gold-analysis-grid{grid-template-columns:1fr}#gold-market-card{max-width:none!important}} </style>"""
+SCRIPT=r"""<script>(()=>{
+const root=document.getElementById('gold-chart');if(!root)return;
+let data=null,mode='day',count=60,shown=[],ma=[],offset=0;
+const plot=root.querySelector('#gc-plot'),detail=root.querySelector('#gc-detail');
+const fmt=n=>Number(n).toFixed(2),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function rows(){const daily=(data?.history||[]).filter(r=>[r.open,r.close,r.high,r.low].every(v=>Number.isFinite(v)&&v>0));if(mode!=='week')return daily;const weeks=new Map();for(const r of daily){const d=new Date(r.date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);const key=d.toISOString().slice(0,10),old=weeks.get(key);if(old){old.high=Math.max(old.high,r.high);old.low=Math.min(old.low,r.low);old.close=r.close;old.date=r.date;}else weeks.set(key,{...r});}return [...weeks.values()];}
+function cny(v){const rate=data?.conversion?.rate;return Number.isFinite(rate)&&rate>0?`${fmt(v*rate/31.1034768)} 元/克`:'人民币待更新';}
+function info(i){const r=shown[i];if(!r)return;detail.innerHTML=esc(`${r.date}　美元/盎司：开 ${fmt(r.open)}　高 ${fmt(r.high)}　低 ${fmt(r.low)}　收 ${fmt(r.close)}`)+'<br>'+esc(`人民币折算：开 ${cny(r.open)}　高 ${cny(r.high)}　低 ${cny(r.low)}　收 ${cny(r.close)}　${ma.map((m,k)=>m[offset+i]===null?'':`MA${[5,20,60][k]} ${fmt(m[offset+i])}`).join('　')}`);}
+function draw(){const all=rows();if(!all.length){plot.textContent='日线数据待更新，暂不绘制价格图';return;}
+offset=Math.max(0,all.length-count);shown=all.slice(offset);ma=[5,20,60].map(n=>all.map((r,i)=>i<n-1?null:all.slice(i-n+1,i+1).reduce((s,x)=>s+x.close,0)/n));
+const W=Math.max(300,plot.clientWidth),H=300,L=8,R=65,T=54,B=70,n=shown.length;
+const values=shown.flatMap(r=>[r.high,r.low]).concat(ma.flatMap(m=>m.slice(offset).filter(v=>v!==null)));let lo=Math.min(...values),hi=Math.max(...values),pad=(hi-lo||hi*.01)*.07;lo-=pad;hi+=pad;
+const x=i=>L+(i+.5)*(W-L-R)/n,y=v=>T+(hi-v)/(hi-lo)*(H-T-B),bw=Math.max(1,Math.min(10,(W-L-R)/n*.65));
+let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="伦敦金${mode==='week'?'周线':'日线'}价格图">`;
+for(let i=0;i<5;i++){const v=hi-(hi-lo)*i/4,Y=y(v);s+=`<line x1="${L}" x2="${W-R}" y1="${Y}" y2="${Y}" stroke="#e8edf3"/><text x="${W-R+6}" y="${Y+4}" font-size="11" fill="#64748b">${fmt(v)}</text>`;}
+if(mode==='line'){s+=`<path d="${shown.map((r,i)=>(i?'L':'M')+x(i)+','+y(r.close)).join(' ')}" fill="none" stroke="#2563eb" stroke-width="1.7"/>`;}
+else shown.forEach((r,i)=>{const color=r.close>=r.open?'#dc2626':'#15803d';s+=`<line x1="${x(i)}" x2="${x(i)}" y1="${y(r.high)}" y2="${y(r.low)}" stroke="${color}"/><rect x="${x(i)-bw/2}" y="${Math.min(y(r.open),y(r.close))}" width="${bw}" height="${Math.max(1,Math.abs(y(r.open)-y(r.close)))}" fill="${color}"/>`;});
+ma.forEach((m,k)=>{let path='';for(let i=0;i<n;i++){const v=m[offset+i];if(v!==null)path+=(path?' L':'M')+x(i)+','+y(v);}s+=`<path d="${path}" fill="none" stroke="${['#b88b00','#2563eb','#a855f7'][k]}" stroke-width="1.2"/>`;});
+const highIndex=shown.reduce((best,r,i)=>r.high>=shown[best].high?i:best,0),lowIndex=shown.reduce((best,r,i)=>r.low<=shown[best].low?i:best,0);
+for(const [i,key,label,color,top] of [[highIndex,'high','区间前高','#dc2626',true],[lowIndex,'low','区间前低','#15803d',false]]){
+const v=shown[i][key],boxW=Math.min(238,W-L-R),boxX=Math.max(L,Math.min(x(i)-boxW/2,W-R-boxW)),boxY=top?2:H-B+8,edgeY=top?boxY+39:boxY;
+s+=`<g class="gc-extreme"><title>${esc(label+' '+shown[i].date+'：'+fmt(v)+' 美元/盎司；'+cny(v)+'（按当前可用汇率折算）')}</title><line x1="${x(i)}" y1="${y(v)}" x2="${Math.max(boxX+8,Math.min(x(i),boxX+boxW-8))}" y2="${edgeY}" stroke="${color}" stroke-dasharray="3 2"/><circle cx="${x(i)}" cy="${y(v)}" r="3" fill="${color}"/><rect x="${boxX}" y="${boxY}" width="${boxW}" height="39" rx="4" fill="white" stroke="${color}" stroke-opacity=".35"/><text x="${boxX+7}" y="${boxY+15}" fill="${color}" font-size="12">${label} ${fmt(v)} 美元/盎司</text><text x="${boxX+7}" y="${boxY+31}" fill="${color}" font-size="12">≈ ${cny(v)}${data?.conversion?.stale?'（快照）':''}</text></g>`;
+}
+for(const i of [...new Set([0,Math.floor((n-1)/2),n-1])])s+=`<text x="${x(i)}" y="${H-5}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}" font-size="11" fill="#64748b">${esc(shown[i].date)}</text>`;
+s+=`<line id="gc-cross" y1="${T}" y2="${H-B}" stroke="#94a3b8" stroke-dasharray="3 3" visibility="hidden"/></svg>`;plot.innerHTML=s;info(n-1);
+plot.querySelector('svg').onpointermove=e=>{const rect=e.currentTarget.getBoundingClientRect(),px=(e.clientX-rect.left)*W/rect.width,i=Math.max(0,Math.min(n-1,Math.floor((px-L)/(W-L-R)*n)));info(i);const line=root.querySelector('#gc-cross');line.setAttribute('x1',x(i));line.setAttribute('x2',x(i));line.setAttribute('visibility','visible');};
+plot.onpointerleave=()=>{root.querySelector('#gc-cross')?.setAttribute('visibility','hidden');info(n-1);};
+root.querySelector('#gc-time').textContent=`前高／前低为所选范围内K线最高／最低价（含未收盘K线）。人民币按${data?.conversion?.stale?'最近快照':'当前可用'} USD/CNY ${data?.conversion?.rate||'待更新'} 折算，汇率时间 ${data?.conversion?.fx_time||'待更新'}；不是历史人民币金价或银行成交价。来源：新浪 · 日线截至 ${all.at(-1).date} · 历史约15分钟更新。`;
+}
+root.querySelectorAll('[data-period]').forEach(b=>b.onclick=()=>{mode=b.dataset.period;root.querySelectorAll('[data-period]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));draw();});root.querySelector('#gc-range').onchange=e=>{count=Number(e.target.value);draw();};new ResizeObserver(draw).observe(plot);
+async function refresh(){try{const r=await fetch('/api/gold-market');if(!r.ok)return;data=await r.json();draw();}catch(e){if(!data)detail.textContent='价格图暂不可用，等待重试';}}
+refresh();setInterval(refresh,30000);
+})();</script>"""

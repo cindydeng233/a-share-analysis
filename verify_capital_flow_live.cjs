@@ -1,0 +1,3 @@
+const {chromium}=require('C:/Users/Administrator/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const fs=require('fs');
+(async()=>{const b=await chromium.launch({channel:'msedge',headless:true});const p=await b.newPage({viewport:{width:1600,height:1000}});await p.setContent(fs.readFileSync('reports/capital-flow-live.html','utf8'));const board=p.locator('#capital-flow');console.log('board',await board.count());await board.screenshot({path:'reports/capital-flow-live.png'});for(const width of [1600,1100,700]){await p.setViewportSize({width,height:1000});console.log(width,await board.evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth})));}await b.close()})().catch(e=>{console.error(e);process.exit(1)});
